@@ -30,9 +30,9 @@ Live Demo: Add your deployment link here
 
 ### AI & APIs
 
-* Google Gemini API / OpenAI API
-* Web Speech API
-* Speech Synthesis API
+* Google Gemini API
+* ElevenLabs Text-to-Speech API (server-side Vercel function)
+* Web Speech API (speech recognition and fallback TTS)
 
 ### Deployment
 
@@ -67,6 +67,9 @@ Create a `.env` file and add your API key:
 
 ```env
 VITE_GEMINI_API_KEY=your_api_key_here
+ELEVENLABS_API_KEY=your_elevenlabs_api_key_here
+# Optional: override the default Rachel voice
+ELEVENLABS_VOICE_ID=21m00Tcm4TlvDq8ikWAM
 ```
 
 Start the development server:
@@ -82,7 +85,7 @@ npm run dev
 3. The text is sent to the AI model.
 4. AI generates an intelligent response.
 5. The response is displayed in the chat interface.
-6. The AI speaks the response aloud using Text-to-Speech.
+6. The AI speaks the response using ElevenLabs neural TTS; browser speech synthesis is used as a fallback.
 
 ## 🔮 Future Enhancements
 
