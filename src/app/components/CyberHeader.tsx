@@ -28,7 +28,7 @@ export function CyberHeader({ onOpenSettings }: CyberHeaderProps) {
         borderBottom: "1px solid rgba(0, 200, 255, 0.2)",
         fontFamily: "'Orbitron', monospace",
       }}
-      className="flex items-center justify-between px-4 py-2 relative z-50 shrink-0"
+      className="gogo-header flex items-center justify-between px-4 py-2 relative z-50 shrink-0"
     >
       {/* Left: Logo */}
       <div className="flex items-center gap-2">
@@ -52,7 +52,7 @@ export function CyberHeader({ onOpenSettings }: CyberHeaderProps) {
       </div>
 
       {/* Center: Time + Date */}
-      <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-3">
+      <div className="gogo-header-clock absolute left-1/2 -translate-x-1/2 flex items-center gap-3">
         <span style={{ color: "#a0d8ef", fontSize: 12 }}>
           {h12}:{mins}:{secs} {ampm}
         </span>
@@ -61,7 +61,7 @@ export function CyberHeader({ onOpenSettings }: CyberHeaderProps) {
       </div>
 
       {/* Right: Stats + Settings */}
-      <div className="flex items-center gap-3">
+      <div className="gogo-header-status flex items-center gap-3">
         <div style={{ color: "#a0d8ef", fontSize: 11 }} className="flex items-center gap-1">
           <Wifi size={12} style={{ color: "#00d4ff" }} />
           <span>Connected</span>
