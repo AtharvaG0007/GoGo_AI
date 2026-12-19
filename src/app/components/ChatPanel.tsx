@@ -59,28 +59,49 @@ async function callGemini(apiKey: string, messages: Message[], mode: string): Pr
     parts: [{ text: m.text }],
   }));
 
-  try {
-    const response = await ai.models.generateContent({
-      model: "gemini-3.8-flash",
-      contents,
-      config: { systemInstruction, temperature: 0.8, maxOutputTokens: 1024 },
-    });
-    return response.text ?? "I could not generate a response.";
-  } catch (err: any) {
-    const msg: string = err?.message ?? String(err);
-    if (msg.includes("API_KEY_INVALID") || msg.includes("401"))
-      throw new Error("Invalid API key. Please check your Gemini API key.");
-    if (msg.includes("not found") || msg.includes("404") || msg.includes("NOT_FOUND")) {
-      throw new Error(
-        "Gemini model 'gemini-3.8-flash' was not found or is not enabled for this API key. " +
-        "Check that the key is valid for the Gemini Developer API and that this model is available to your project. " +
-        "If the issue continues, verify the model in Google AI Studio."
-      );
+  // Retry transient Gemini capacity/network failures with bounded exponential backoff.
+  // Do not retry authentication, invalid model, or malformed-request errors.
+  const maxAttempts = 3;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      const response = await ai.models.generateContent({
+        model: "gemini-3.8-flash",
+        contents,
+        config: { systemInstruction, temperature: 0.8, maxOutputTokens: 1024 },
+      });
+      return response.text ?? "I could not generate a response.";
+    } catch (err: any) {
+      const msg: string = err?.message ?? String(err);
+      const status = Number(err?.status ?? err?.code ?? err?.response?.status);
+      const isTransient =
+        [408, 429, 500, 502, 503, 504].includes(status) ||
+        /\\b(408|429|500|502|503|504)\\b/.test(msg) ||
+        /UNAVAILABLE|high demand|temporarily unavailable|rate limit|timeout/i.test(msg);
+
+      if (isTransient && attempt < maxAttempts - 1) {
+        const delayMs = Math.min(8000, 1000 * (2 ** attempt)) + Math.floor(Math.random() * 500);
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        continue;
+      }
+
+      if (msg.includes("API_KEY_INVALID") || msg.includes("401"))
+        throw new Error("Invalid API key. Please check your Gemini API key.");
+      if (msg.includes("not found") || msg.includes("404") || msg.includes("NOT_FOUND")) {
+        throw new Error(
+          "Gemini model 'gemini-3.8-flash' was not found or is not enabled for this API key. " +
+          "Check that the key is valid for the Gemini Developer API and that this model is available to your project. " +
+          "If the issue continues, verify the model in Google AI Studio."
+        );
+      }
+      if (msg.includes("quota") || msg.includes("429"))
+        throw new Error("Gemini is rate-limiting requests. Please wait a moment and try again.");
+      if (status === 503 || msg.includes("UNAVAILABLE") || msg.includes("high demand"))
+        throw new Error("Gemini is temporarily overloaded. GOGO retried automatically; please try again shortly.");
+      throw new Error(msg || "An unexpected error occurred.");
     }
-    if (msg.includes("quota") || msg.includes("429"))
-      throw new Error("Rate limit reached. Please wait a moment and try again.");
-    throw new Error(msg || "An unexpected error occurred.");
   }
+
+  throw new Error("Gemini is temporarily unavailable. Please try again shortly.");
 }
 
 // ─── TTS ──────────────────────────────────────────────────────────────────────
