@@ -49,7 +49,7 @@ const MODE_ADDONS: Record<string, string> = {
 
 // ─── Gemini API ───────────────────────────────────────────────────────────────
 
-async function callGemini(apiKey: string, messages: Message[], mode: string): Promise<string> {
+async function callGemini(apiKey: string, messages: Message[], mode: string, selectedModel: string, onChunk?: (text: string) => void): Promise<string> {
   if (!apiKey.trim()) throw new Error("API key is missing. Please configure your Gemini API key.");
 
   const ai = new GoogleGenAI({ apiKey });
@@ -59,28 +59,55 @@ async function callGemini(apiKey: string, messages: Message[], mode: string): Pr
     parts: [{ text: m.text }],
   }));
 
-  try {
-    const response = await ai.models.generateContent({
-      model: "gemini-3.8-flash",
-      contents,
-      config: { systemInstruction, temperature: 0.8, maxOutputTokens: 1024 },
-    });
-    return response.text ?? "I could not generate a response.";
-  } catch (err: any) {
-    const msg: string = err?.message ?? String(err);
-    if (msg.includes("API_KEY_INVALID") || msg.includes("401"))
-      throw new Error("Invalid API key. Please check your Gemini API key.");
-    if (msg.includes("not found") || msg.includes("404") || msg.includes("NOT_FOUND")) {
-      throw new Error(
-        "Gemini model 'gemini-3.8-flash' was not found or is not enabled for this API key. " +
-        "Check that the key is valid for the Gemini Developer API and that this model is available to your project. " +
-        "If the issue continues, verify the model in Google AI Studio."
-      );
+  // Prefer the selected model, then fall back once to a faster model on transient overload.
+  const fallbackModel = selectedModel === "gemini-3.5-flash-lite"
+    ? "gemini-3.8-flash"
+    : "gemini-3.5-flash-lite";
+  const modelsToTry = [selectedModel, fallbackModel];
+
+  for (let index = 0; index < modelsToTry.length; index++) {
+    const model = modelsToTry[index];
+    try {
+      const stream = await ai.models.generateContentStream({
+        model,
+        contents,
+        config: { systemInstruction, temperature: 0.7, maxOutputTokens: 768 },
+      });
+      let accumulated = "";
+      for await (const chunk of stream) {
+        accumulated += chunk.text ?? "";
+        if (accumulated) onChunk?.(accumulated);
+      }
+      return accumulated || "I could not generate a response.";
+    } catch (err: any) {
+      const msg: string = err?.message ?? String(err);
+      const status = Number(err?.status ?? err?.code ?? err?.response?.status);
+      const isTransient =
+        [408, 429, 500, 502, 503, 504].includes(status) ||
+        /\b(408|429|500|502|503|504)\b/.test(msg) ||
+        /UNAVAILABLE|high demand|temporarily unavailable|rate limit|timeout/i.test(msg);
+
+      if (msg.includes("API_KEY_INVALID") || msg.includes("401")) {
+        throw new Error("Invalid API key. Please check your Gemini API key.");
+      }
+      if (msg.includes("not found") || msg.includes("404") || msg.includes("NOT_FOUND")) {
+        throw new Error(`Gemini model '${model}' is unavailable for this API key. Choose another model from the model selector.`);
+      }
+      if (!isTransient || index === modelsToTry.length - 1) {
+        if (status === 429 || msg.includes("quota")) {
+          throw new Error("Gemini rate limit reached. The selected model and fallback are unavailable right now. Please wait and retry.");
+        }
+        if (status === 503 || msg.includes("UNAVAILABLE") || msg.includes("high demand")) {
+          throw new Error("Gemini is temporarily overloaded. GOGO tried the fallback model too. Please try again shortly.");
+        }
+        throw new Error(msg || "An unexpected error occurred.");
+      }
+      // Small bounded pause before switching models; avoid stacking long retries.
+      await new Promise((resolve) => setTimeout(resolve, 350));
     }
-    if (msg.includes("quota") || msg.includes("429"))
-      throw new Error("Rate limit reached. Please wait a moment and try again.");
-    throw new Error(msg || "An unexpected error occurred.");
   }
+
+  throw new Error("Gemini is temporarily unavailable. Please try again shortly.");
 }
 
 // ─── TTS ──────────────────────────────────────────────────────────────────────
@@ -203,6 +230,7 @@ export function ChatPanel({
   onVoiceToggle,
 }: ChatPanelProps) {
   const [input, setInput] = useState("");
+  const [selectedModel, setSelectedModel] = useState(() => localStorage.getItem("gogo_model") || "gemini-3.8-flash");
   const [voiceMode, setVoiceMode] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle");
   const [interimText, setInterimText] = useState("");
@@ -255,8 +283,12 @@ export function ChatPanel({
       onThinkingChange(true);
 
       try {
-        const reply = await callGemini(apiKey, withUser, currentMode);
-        const assistantMsg: Message = { id: `${Date.now()}a`, role: "assistant", text: reply, timestamp: new Date() };
+        const streamedMessageId = `${Date.now()}a`;
+        const reply = await callGemini(apiKey, withUser, currentMode, selectedModel, (partial) => {
+          const streamedMsg: Message = { id: streamedMessageId, role: "assistant", text: partial, timestamp: new Date() };
+          onMessagesChange([...withUser, streamedMsg]);
+        });
+        const assistantMsg: Message = { id: streamedMessageId, role: "assistant", text: reply, timestamp: new Date() };
         onMessagesChange([...withUser, assistantMsg]);
         onThinkingChange(false);
 
@@ -521,6 +553,24 @@ export function ChatPanel({
             <Trash2 size={13} />
           </button>
         </div>
+      </div>
+
+      {/* ── Model selector ── */}
+      <div style={{ padding: "6px 10px", borderBottom: "1px solid rgba(0, 180, 255, 0.12)", display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+        <span style={{ color: "#557080", fontSize: 9, fontFamily: "'Orbitron', monospace", letterSpacing: "0.06em" }}>AI MODEL</span>
+        <select
+          aria-label="Choose Gemini model"
+          value={selectedModel}
+          disabled={isThinking}
+          onChange={(e) => {
+            setSelectedModel(e.target.value);
+            localStorage.setItem("gogo_model", e.target.value);
+          }}
+          style={{ flex: 1, minWidth: 0, background: "#071a2b", color: "#a0d8ef", border: "1px solid rgba(0,180,255,0.25)", borderRadius: 5, padding: "5px 7px", fontSize: 10, outline: "none" }}
+        >
+          <option value="gemini-3.8-flash">Gemini 3.8 Flash · Balanced</option>
+          <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite · Faster</option>
+        </select>
       </div>
 
       {/* ── Voice mode banner ── */}
