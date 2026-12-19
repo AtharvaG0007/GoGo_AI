@@ -104,16 +104,16 @@ body { overflow: hidden; }
     padding: 10px 12px !important;
     font-size: 16px !important;
   }
-  .gogo-chat-surface > div:nth-last-child(2) {
+  .gogo-chat-input-row {
     padding: 10px 10px !important;
     gap: 8px !important;
   }
-  .gogo-chat-surface > div:nth-last-child(2) button {
+  .gogo-chat-input-row button {
     width: 42px !important;
     height: 42px !important;
     min-width: 42px;
   }
-  .gogo-chat-surface > div:nth-child(4) {
+  .gogo-chat-messages {
     padding: 12px 12px 8px !important;
   }
   .gogo-modebar {
