@@ -12,7 +12,7 @@ export function CyberOrb({ isListening, isSpeaking, isThinking }: CyberOrbProps)
   const coreGlow = isListening ? "#00ff88" : isSpeaking ? "#ff6b00" : isThinking ? "#ffcc00" : "#00aaff";
 
   return (
-    <div className="flex flex-col items-center justify-center gap-4">
+    <div className="gogo-orb-root flex flex-col items-center justify-center gap-4">
       {/* Orb */}
       <div className="relative flex items-center justify-center" style={{ width: 260, height: 260 }}>
         {/* Outer spinning ring */}

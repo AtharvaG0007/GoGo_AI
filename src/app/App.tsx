@@ -50,6 +50,7 @@ export default function App() {
 
   return (
     <div
+      className="gogo-shell"
       style={{
         width: "100%",
         height: "100%",
@@ -106,6 +107,7 @@ export default function App() {
 
       {/* Main content */}
       <div
+        className="gogo-main"
         style={{
           flex: 1,
           display: "flex",
@@ -119,6 +121,7 @@ export default function App() {
       >
         {/* Left column — widgets */}
         <div
+          className="gogo-sidebar"
           style={{
             width: 195,
             display: "flex",
@@ -136,6 +139,7 @@ export default function App() {
 
         {/* Center column — orb */}
         <div
+          className="gogo-orb-panel"
           style={{
             flex: 1,
             display: "flex",
@@ -194,6 +198,7 @@ export default function App() {
 
         {/* Right column — chat */}
         <div
+          className="gogo-chat-panel"
           style={{
             width: 290,
             display: "flex",
@@ -220,7 +225,7 @@ export default function App() {
       </div>
 
       {/* Mode bar */}
-      <div style={{ position: "relative", zIndex: 1 }}>
+      <div className="gogo-modebar" style={{ position: "relative", zIndex: 1 }}>
         <ModeBar currentMode={currentMode} onModeChange={setCurrentMode} />
       </div>
 
