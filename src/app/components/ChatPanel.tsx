@@ -112,64 +112,89 @@ async function callGemini(apiKey: string, messages: Message[], mode: string, sel
 
 // ─── TTS ──────────────────────────────────────────────────────────────────────
 
-function getBestVoice(): SpeechSynthesisVoice | null {
-  const voices = window.speechSynthesis.getVoices();
-  // Priority order of female/natural voices
-  const preferred = [
-    "samantha", "karen", "victoria", "moira", "tessa",
-    "microsoft zira", "google us english", "female", "zira",
-  ];
-  for (const name of preferred) {
-    const v = voices.find((v) => v.name.toLowerCase().includes(name) && v.lang.startsWith("en"));
-    if (v) return v;
+let activeSpeechAudio: HTMLAudioElement | null = null;
+let activeSpeechUrl: string | null = null;
+
+function clearActiveSpeech() {
+  if (activeSpeechAudio) {
+    activeSpeechAudio.pause();
+    activeSpeechAudio.src = "";
+    activeSpeechAudio = null;
   }
-  // Fallback: any English voice
-  return voices.find((v) => v.lang.startsWith("en")) ?? null;
+  if (activeSpeechUrl) {
+    URL.revokeObjectURL(activeSpeechUrl);
+    activeSpeechUrl = null;
+  }
 }
 
-function speakText(text: string, onEnd: () => void, onError: (msg: string) => void) {
+function speakWithBrowser(text: string, onEnd: () => void, onError: (msg: string) => void) {
   if (!window.speechSynthesis) { onEnd(); return; }
+  const voices = window.speechSynthesis.getVoices();
+  const preferred = ["samantha", "karen", "victoria", "moira", "tessa", "microsoft zira", "google us english", "zira"];
+  const voice = preferred
+    .map((name) => voices.find((item) => item.name.toLowerCase().includes(name) && item.lang.toLowerCase().startsWith("en")))
+    .find(Boolean) || voices.find((item) => item.lang.toLowerCase().startsWith("en"));
 
-  window.speechSynthesis.cancel();
-
-  // Strip markdown for cleaner speech
-  const clean = text.replace(/[*_`#>~]/g, "").replace(/\n+/g, " ").trim();
+  const clean = text
+    .replace(/\x60{3}[\s\S]*?\x60{3}/g, " Code example omitted. ")
+    .replace(/[*_\x60#>~]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 
   const utterance = new SpeechSynthesisUtterance(clean);
-  utterance.rate = 0.97;
-  utterance.pitch = 1.08;
+  if (voice) utterance.voice = voice;
+  utterance.rate = 0.96;
+  utterance.pitch = 1.02;
   utterance.volume = 1;
-
-  const setVoice = () => {
-    const voice = getBestVoice();
-    if (voice) utterance.voice = voice;
-  };
-
-  if (window.speechSynthesis.getVoices().length > 0) {
-    setVoice();
-  } else {
-    window.speechSynthesis.onvoiceschanged = setVoice;
-  }
-
   utterance.onend = onEnd;
-  utterance.onerror = (e) => {
-    if (e.error === "interrupted" || e.error === "canceled") { onEnd(); return; }
-    onError(`Speech error: ${e.error}`);
+  utterance.onerror = (event) => {
+    if (event.error === "interrupted" || event.error === "canceled") onEnd();
+    else onError("Speech error: " + event.error);
   };
 
-  // Chrome bug: synthesis silently stops after ~14s — keep it alive
-  const keepAlive = setInterval(() => {
-    if (window.speechSynthesis.speaking) {
-      window.speechSynthesis.pause();
-      window.speechSynthesis.resume();
-    } else {
-      clearInterval(keepAlive);
-    }
-  }, 10_000);
-
-  utterance.onend = () => { clearInterval(keepAlive); onEnd(); };
-
+  window.speechSynthesis.cancel();
   window.speechSynthesis.speak(utterance);
+}
+
+async function speakText(text: string, onEnd: () => void, onError: (msg: string) => void) {
+  clearActiveSpeech();
+  window.speechSynthesis?.cancel();
+
+  const clean = text
+    .replace(/\x60{3}[\s\S]*?\x60{3}/g, " Code example omitted. ")
+    .replace(/[*_\x60#>~]/g, "")
+    .replace(/\n+/g, ". ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!clean) { onEnd(); return; }
+
+  try {
+    const response = await fetch("/api/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: clean }),
+    });
+    if (!response.ok) throw new Error("Neural TTS unavailable (" + response.status + ")");
+
+    const audioBlob = await response.blob();
+    if (!audioBlob.size) throw new Error("Neural TTS returned empty audio.");
+
+    activeSpeechUrl = URL.createObjectURL(audioBlob);
+    activeSpeechAudio = new Audio(activeSpeechUrl);
+    activeSpeechAudio.onended = () => {
+      clearActiveSpeech();
+      onEnd();
+    };
+    activeSpeechAudio.onerror = () => {
+      clearActiveSpeech();
+      onError("Unable to play generated voice audio.");
+    };
+    await activeSpeechAudio.play();
+  } catch (error) {
+    console.warn("ElevenLabs TTS failed; using browser voice fallback.", error);
+    speakWithBrowser(clean, onEnd, onError);
+  }
 }
 
 // ─── Waveform component ───────────────────────────────────────────────────────
