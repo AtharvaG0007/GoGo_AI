@@ -192,6 +192,7 @@ async function speakText(text: string, onEnd: () => void, onError: (msg: string)
     };
     await activeSpeechAudio.play();
   } catch (error) {
+    clearActiveSpeech();
     console.warn("ElevenLabs TTS failed; using browser voice fallback.", error);
     speakWithBrowser(clean, onEnd, onError);
   }
