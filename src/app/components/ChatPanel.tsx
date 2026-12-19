@@ -458,6 +458,7 @@ export function ChatPanel({
 
   return (
     <div
+      className="gogo-chat-surface"
       style={{
         background: "rgba(2, 12, 28, 0.9)",
         border: "1px solid rgba(0, 180, 255, 0.2)",
