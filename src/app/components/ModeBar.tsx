@@ -16,6 +16,7 @@ interface ModeBarProps {
 export function ModeBar({ currentMode, onModeChange }: ModeBarProps) {
   return (
     <div
+      className="gogo-modebar-inner"
       style={{
         display: "flex",
         gap: 6,
