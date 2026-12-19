@@ -61,7 +61,7 @@ async function callGemini(apiKey: string, messages: Message[], mode: string): Pr
 
   try {
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: "gemini-3.8-flash",
       contents,
       config: { systemInstruction, temperature: 0.8, maxOutputTokens: 1024 },
     });
@@ -70,8 +70,13 @@ async function callGemini(apiKey: string, messages: Message[], mode: string): Pr
     const msg: string = err?.message ?? String(err);
     if (msg.includes("API_KEY_INVALID") || msg.includes("401"))
       throw new Error("Invalid API key. Please check your Gemini API key.");
-    if (msg.includes("not found") || msg.includes("404"))
-      throw new Error("Model unavailable. Please try again later.");
+    if (msg.includes("not found") || msg.includes("404") || msg.includes("NOT_FOUND")) {
+      throw new Error(
+        "Gemini model 'gemini-3.8-flash' was not found or is not enabled for this API key. " +
+        "Check that the key is valid for the Gemini Developer API and that this model is available to your project. " +
+        "If the issue continues, verify the model in Google AI Studio."
+      );
+    }
     if (msg.includes("quota") || msg.includes("429"))
       throw new Error("Rate limit reached. Please wait a moment and try again.");
     throw new Error(msg || "An unexpected error occurred.");
