@@ -49,7 +49,7 @@ const MODE_ADDONS: Record<string, string> = {
 
 // ─── Gemini API ───────────────────────────────────────────────────────────────
 
-async function callGemini(apiKey: string, messages: Message[], mode: string, selectedModel: string): Promise<string> {
+async function callGemini(apiKey: string, messages: Message[], mode: string, selectedModel: string, onChunk?: (text: string) => void): Promise<string> {
   if (!apiKey.trim()) throw new Error("API key is missing. Please configure your Gemini API key.");
 
   const ai = new GoogleGenAI({ apiKey });
@@ -68,18 +68,23 @@ async function callGemini(apiKey: string, messages: Message[], mode: string, sel
   for (let index = 0; index < modelsToTry.length; index++) {
     const model = modelsToTry[index];
     try {
-      const response = await ai.models.generateContent({
+      const stream = await ai.models.generateContentStream({
         model,
         contents,
         config: { systemInstruction, temperature: 0.7, maxOutputTokens: 768 },
       });
-      return response.text ?? "I could not generate a response.";
+      let accumulated = "";
+      for await (const chunk of stream) {
+        accumulated += chunk.text ?? "";
+        if (accumulated) onChunk?.(accumulated);
+      }
+      return accumulated || "I could not generate a response.";
     } catch (err: any) {
       const msg: string = err?.message ?? String(err);
       const status = Number(err?.status ?? err?.code ?? err?.response?.status);
       const isTransient =
         [408, 429, 500, 502, 503, 504].includes(status) ||
-        /\\b(408|429|500|502|503|504)\\b/.test(msg) ||
+        /\b(408|429|500|502|503|504)\b/.test(msg) ||
         /UNAVAILABLE|high demand|temporarily unavailable|rate limit|timeout/i.test(msg);
 
       if (msg.includes("API_KEY_INVALID") || msg.includes("401")) {
@@ -278,8 +283,12 @@ export function ChatPanel({
       onThinkingChange(true);
 
       try {
-        const reply = await callGemini(apiKey, withUser, currentMode, selectedModel);
-        const assistantMsg: Message = { id: `${Date.now()}a`, role: "assistant", text: reply, timestamp: new Date() };
+        const streamedMessageId = `${Date.now()}a`;
+        const reply = await callGemini(apiKey, withUser, currentMode, selectedModel, (partial) => {
+          const streamedMsg: Message = { id: streamedMessageId, role: "assistant", text: partial, timestamp: new Date() };
+          onMessagesChange([...withUser, streamedMsg]);
+        });
+        const assistantMsg: Message = { id: streamedMessageId, role: "assistant", text: reply, timestamp: new Date() };
         onMessagesChange([...withUser, assistantMsg]);
         onThinkingChange(false);
 
