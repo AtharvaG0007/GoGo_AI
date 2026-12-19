@@ -578,6 +578,7 @@ export function ChatPanel({
 
       {/* ── Messages ── */}
       <div
+        className="gogo-chat-messages"
         style={{
           flex: 1,
           overflowY: "auto",
@@ -704,6 +705,7 @@ export function ChatPanel({
 
       {/* ── Input row ── */}
       <div
+        className="gogo-chat-input-row"
         style={{
           padding: "8px 10px",
           borderTop: "1px solid rgba(0, 180, 255, 0.15)",
